@@ -1,5 +1,6 @@
 load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
 load("@rules_itest//:itest.bzl", "itest_service", "itest_task", "service_test")
+load(":shutdown_test.bzl", "deferred_shutdown_test")
 load(":tests.bzl", "tests")
 
 tests()
@@ -29,6 +30,18 @@ service_test(
     name = "deferred_service_test",
     services = [":deferred_itest_service"],
     test = ":deferred_test",
+)
+
+deferred_shutdown_test(
+    name = "deferred_service_shutdown_test",
+    timeout = "short",
+    service = ":deferred_itest_service",
+    # The Windows runner kills the process without delivering SIGTERM.
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+    test = ":deferred_service_test",
 )
 
 itest_service(
