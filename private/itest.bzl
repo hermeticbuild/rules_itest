@@ -40,6 +40,19 @@ All of them are GET requests:
 
 In `bazel run` mode, the service manager will write the value of `SVCCTL_PORT` to `/tmp/svcctl_port`.
 This can be used in conjunction with the `/v0/port` API to let other tools interact with the managed services.
+
+# Service exits
+
+In `bazel run` mode, when a service exits on its own after it has become healthy, the service manager
+shuts down the remaining services and exits with that service's exit code, or 128 plus the signal number
+if a signal killed the service. Under ibazel the service manager keeps running, so that the next reload
+can restart the service.
+
+To keep the service manager and the remaining services running instead, set the
+`--@rules_itest//:keep_services_up` flag.
+
+A service that exits before it becomes healthy fails startup: the service manager stops the services
+it already started and exits with an error, not with that service's exit code.
 """
 
 load("@bazel_lib//lib:paths.bzl", "to_rlocation_path")

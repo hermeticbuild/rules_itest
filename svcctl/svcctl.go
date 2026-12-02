@@ -104,8 +104,13 @@ func handleStart(ctx context.Context, r *runner.Runner, serviceErrCh chan error,
 	// which waits for processes to prevent them from turning into zombies.
 	go func() {
 		waitErr := s.Wait()
-		if waitErr != nil && !s.Killed() {
-			serviceErrCh <- fmt.Errorf(s.Colorize(s.Label) + " exited with error: " + waitErr.Error())
+		if s.Killed() {
+			return
+		}
+		if waitErr != nil {
+			serviceErrCh <- fmt.Errorf("%s exited with error: %w", s.Colorize(s.Label), waitErr)
+		} else if r.ReportCleanExits {
+			serviceErrCh <- fmt.Errorf("%s %w", s.Colorize(s.Label), runner.ErrExitedCleanly)
 		}
 	}()
 

@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -33,7 +34,14 @@ type Runner struct {
 	serviceSpecs ServiceSpecs
 
 	serviceInstances map[string]*ServiceInstance
+
+	// ReportCleanExits makes a service that exits on its own with a zero exit
+	// code report ErrExitedCleanly, instead of going unnoticed.
+	ReportCleanExits bool
 }
+
+// ErrExitedCleanly is reported for a service that exited on its own with a zero exit code.
+var ErrExitedCleanly = errors.New("exited")
 
 func New(ctx context.Context, serviceSpecs ServiceSpecs) (*Runner, error) {
 	r := &Runner{
@@ -81,8 +89,13 @@ func (r *Runner) StartAll(serviceErrCh chan error) ([]topological.Task, error) {
 
 		go func() {
 			err := service.Wait()
-			if err != nil && !service.Killed() {
-				serviceErrCh <- fmt.Errorf(colorize(service.VersionedServiceSpec) + " exited with error: " + err.Error())
+			if service.Killed() {
+				return
+			}
+			if err != nil {
+				serviceErrCh <- fmt.Errorf("%s exited with error: %w", colorize(service.VersionedServiceSpec), err)
+			} else if r.ReportCleanExits && service.Type == "service" {
+				serviceErrCh <- fmt.Errorf("%s %w", colorize(service.VersionedServiceSpec), ErrExitedCleanly)
 			}
 		}()
 

@@ -47,6 +47,14 @@ var (
 var getAssignedPortRlocationPath string
 
 func main() {
+	// Deferred first so that it runs after all the cleanup below.
+	exitCode := 0
+	defer func() {
+		if exitCode != 0 {
+			os.Exit(exitCode)
+		}
+	}()
+
 	start := time.Now()
 
 	log.SetFlags(log.Ltime | log.Lmicroseconds)
@@ -115,6 +123,7 @@ func main() {
 	os.Setenv("GET_ASSIGNED_PORT_BIN", getAssignedPortBinPath)
 
 	isOneShot := !shouldHotReload && testLabel != "" && !shouldKeepServicesUp
+	shouldExitOnServiceExit := !shouldHotReload && testLabel == "" && !shouldKeepServicesUp
 
 	unversionedSpecs, err := readServiceSpecs(serviceSpecsPath)
 	must(err)
@@ -141,6 +150,7 @@ func main() {
 
 	r, err := runner.New(ctx, serviceSpecs)
 	must(err)
+	r.ReportCleanExits = shouldExitOnServiceExit
 
 	mustStopAllForExit := sync.OnceValue(func() map[string]*os.ProcessState {
 		states, err := r.StopAll()
@@ -320,6 +330,14 @@ func main() {
 				mustStopAllForExit()
 				log.Fatal("Service exited uncleanly, marking test as failed.\n\n")
 			}
+			// A service that goes down during shutdown did not exit on its own.
+			if shouldExitOnServiceExit && ctx.Err() == nil {
+				log.Println("Service exited, shutting down services.")
+				mustStopAllForExit()
+				log.Println("Cleaning up.")
+				exitCode = serviceExitCode(serviceErr)
+				return
+			}
 		}
 
 		if isOneShot {
@@ -352,6 +370,23 @@ func main() {
 			break
 		}
 	}
+}
+
+// serviceExitCode returns the exit code a shell would report for the service exit behind err.
+func serviceExitCode(err error) int {
+	// exec.ErrWaitDelay only replaces a nil Wait result: the service exited with status 0,
+	// but something else, typically a child it left behind, still holds its output pipes.
+	if errors.Is(err, runner.ErrExitedCleanly) || errors.Is(err, exec.ErrWaitDelay) {
+		return 0
+	}
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) {
+		return 1
+	}
+	if status, ok := exitErr.Sys().(syscall.WaitStatus); ok && status.Signaled() {
+		return 128 + int(status.Signal())
+	}
+	return exitErr.ExitCode()
 }
 
 func readServiceSpecs(

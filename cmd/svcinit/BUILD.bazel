@@ -65,9 +65,13 @@ go_test(
         "port_allocation_test.go",
         "port_names_test.go",
         "reserve_reusable_port_test.go",
+        "service_exit_code_test.go",
     ],
     embed = [":svcinit_lib"],
-    deps = ["//svclib"],
+    deps = [
+        "//runner",
+        "//svclib",
+    ],
 )
 
 go_binary(

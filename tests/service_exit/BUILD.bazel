@@ -1,0 +1,135 @@
+load("@rules_go//go:def.bzl", "go_binary")
+load("@rules_itest//:itest.bzl", "itest_service", "itest_service_group", "itest_task")
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load(":bazel_run_test.bzl", "bazel_run_test")
+
+# Outside of tests, svcinit writes its control port to /tmp/svcctl_port.
+NOT_WINDOWS = select({
+    "@platforms//os:windows": ["@platforms//:incompatible"],
+    "//conditions:default": [],
+})
+
+go_binary(
+    name = "bazel_run",
+    srcs = ["bazel_run.go"],
+    deps = ["@rules_go//go/runfiles"],
+)
+
+itest_service(
+    name = "failing_service",
+    args = [
+        "-port",
+        "$${PORT}",
+        "-die-after",
+        "1s",
+        "-exit-code",
+        "3",
+    ],
+    autoassign_port = True,
+    exe = "//go_service",
+    http_health_check_address = "http://127.0.0.1:$${PORT}",
+    hygienic = False,
+)
+
+itest_service(
+    name = "exiting_service",
+    args = [
+        "-port",
+        "$${PORT}",
+        "-die-after",
+        "1s",
+        "-exit-code",
+        "0",
+    ],
+    autoassign_port = True,
+    exe = "//go_service",
+    http_health_check_address = "http://127.0.0.1:$${PORT}",
+    hygienic = False,
+)
+
+sh_binary(
+    name = "kill_self",
+    srcs = ["kill_self.sh"],
+)
+
+# Without a health check, the service counts as healthy as soon as it has started.
+itest_service(
+    name = "killed_service",
+    exe = ":kill_self",
+    hygienic = False,
+)
+
+itest_task(
+    name = "task",
+    exe = "@rules_itest//:exit0",
+    hygienic = False,
+)
+
+itest_service_group(
+    name = "task_and_failing_service",
+    hygienic = False,
+    services = [
+        ":failing_service",
+        ":task",
+    ],
+)
+
+itest_service_group(
+    name = "failing_service_and_cleanup_service",
+    hygienic = False,
+    services = [
+        ":failing_service",
+        "//startup_failure:cleanup_service",
+    ],
+)
+
+bazel_run_test(
+    name = "service_failure_test",
+    timeout = "short",
+    exit_code = 3,
+    target = ":failing_service",
+    target_compatible_with = NOT_WINDOWS,
+)
+
+bazel_run_test(
+    name = "service_exit_test",
+    timeout = "short",
+    target = ":exiting_service",
+    target_compatible_with = NOT_WINDOWS,
+)
+
+bazel_run_test(
+    name = "service_signal_test",
+    timeout = "short",
+    exit_code = 137,  # 128 + SIGKILL
+    target = ":killed_service",
+    target_compatible_with = NOT_WINDOWS,
+)
+
+# The remaining service prints this when it is asked to shut down, and svcinit has to wait for it.
+bazel_run_test(
+    name = "remaining_services_shutdown_test",
+    timeout = "short",
+    exit_code = 3,
+    expected_output = "cleanup service received shutdown",
+    target = ":failing_service_and_cleanup_service",
+    target_compatible_with = NOT_WINDOWS,
+)
+
+# A task that completes is not a service that exits: svcinit would exit with code 0.
+bazel_run_test(
+    name = "task_completion_test",
+    timeout = "short",
+    exit_code = 3,
+    target = ":task_and_failing_service",
+    target_compatible_with = NOT_WINDOWS,
+)
+
+bazel_run_test(
+    name = "keep_services_up_test",
+    timeout = "short",
+    interrupt_on = "exited with error",
+    keep_services_up = True,
+    target = ":failing_service",
+    target_compatible_with = NOT_WINDOWS,
+)
