@@ -350,6 +350,13 @@ func (s *ServiceInstance) isRunning() bool {
 		!s.killed
 }
 
+// Returns true if the service has been started, even if it has exited since.
+func (s *ServiceInstance) wasStarted() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cmd != nil && s.cmd.Process != nil
+}
+
 func (s *ServiceInstance) SetDone() {
 	s.mu.Lock()
 	defer s.mu.Unlock()

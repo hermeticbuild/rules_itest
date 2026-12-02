@@ -105,7 +105,11 @@ func (r *Runner) StartAll(serviceErrCh chan error) ([]topological.Task, error) {
 
 func (r *Runner) StopAll() (map[string]*os.ProcessState, error) {
 	tasks := allTasks(r.serviceInstances, func(ctx context.Context, service *ServiceInstance) error {
-		if service.Type == "group" || service.Deferred {
+		if service.Type == "group" {
+			return nil
+		}
+		// A deferred service only needs stopping if svcctl started it.
+		if service.Deferred && !service.wasStarted() {
 			return nil
 		}
 		log.Printf("Stopping %s\n", colorize(service.VersionedServiceSpec))
@@ -117,10 +121,15 @@ func (r *Runner) StopAll() (map[string]*os.ProcessState, error) {
 	states := make(map[string]*os.ProcessState)
 
 	for _, serviceInstance := range r.serviceInstances {
-		if serviceInstance.Type == "group" || serviceInstance.Deferred {
+		if serviceInstance.Type == "group" {
 			continue
 		}
-		states[serviceInstance.Label] = serviceInstance.ProcessState()
+		state := serviceInstance.ProcessState()
+		// A deferred service that was never started has no process state.
+		if serviceInstance.Deferred && state == nil {
+			continue
+		}
+		states[serviceInstance.Label] = state
 	}
 
 	return states, err
