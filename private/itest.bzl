@@ -34,7 +34,7 @@ All of them are GET requests:
 1. `/v0/healthcheck?service={label}`: Returns 200 if the service is healthy, 503 otherwise.
 2. `/v0/start?service={label}`: Starts the service if it is not already running.
 3. `/v0/kill?service={label}[&signal={signal}]`: Send kill signal to the service if it is running.
-   You can optionally specify the signal to send to the service (valid values: SIGTERM and SIGKILL).
+   You can optionally specify the signal to send to the service (valid values: SIGTERM, SIGINT and SIGKILL).
 4. `/v0/wait?service={label}`: Wait for the service to exit and returns the exit code in the body.
 5. `/v0/port?service={label}`: Returns the assigned port for the given label. May be a named port.
 
@@ -310,8 +310,8 @@ _itest_service_attrs = _itest_binary_attrs | {
     ),
     "shutdown_signal": attr.string(
         default = "SIGTERM",
-        doc = "The signal to send to the service when it needs to be shut down. Valid values are: SIGTERM and SIGKILL. SIGTERM is necessary to have proper coverage of services which needs to be gracefully terminated",
-        values = ["SIGTERM", "SIGKILL"],
+        doc = "The signal to send to the service when it needs to be shut down. Valid values are: SIGTERM, SIGINT and SIGKILL. SIGTERM is necessary to have proper coverage of services which needs to be gracefully terminated. Use SIGINT for services whose fast shutdown is on SIGINT, such as PostgreSQL",
+        values = ["SIGTERM", "SIGINT", "SIGKILL"],
     ),
     "shutdown_timeout": attr.string(
         doc = "The duration to wait by default after sending the shutdown signal before forcefully killing the service. The syntax is based on common time duration with a number, followed by the time unit. For example, `200ms`, `1s`, `2m`, `3h`, `4d`. If not defined, the value of `_default_shutdown_timeout` will be used.",

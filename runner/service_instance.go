@@ -216,6 +216,8 @@ func (s *ServiceInstance) Stop() error {
 		signal = syscall.SIGKILL
 	case "SIGTERM":
 		signal = syscall.SIGTERM
+	case "SIGINT":
+		signal = syscall.SIGINT
 	default:
 		// Default to SIGKILL if unspecified or unrecognized. In case we add new values to itest.bzl but forget to add it here
 		signal = syscall.SIGKILL
@@ -231,6 +233,20 @@ func isGone(err error) bool {
 
 	var errno syscall.Errno
 	return errors.As(err, &errno) && errnoMeansProcessGone(errno)
+}
+
+// signalName returns the attribute spelling (e.g. SIGTERM) rather than Signal.String's description.
+func signalName(signal syscall.Signal) string {
+	switch signal {
+	case syscall.SIGINT:
+		return "SIGINT"
+	case syscall.SIGKILL:
+		return "SIGKILL"
+	case syscall.SIGTERM:
+		return "SIGTERM"
+	default:
+		return signal.String()
+	}
 }
 
 func (s *ServiceInstance) StopWithSignal(signal syscall.Signal) error {
@@ -263,7 +279,7 @@ func (s *ServiceInstance) StopWithSignal(signal syscall.Signal) error {
 			time.Sleep(5 * time.Millisecond)
 		}
 	} else {
-		log.Printf("Sent SIGTERM to %s\n", s.Colorize(s.Label))
+		log.Printf("Sent %s to %s\n", signalName(signal), s.Colorize(s.Label))
 
 		shutdownTimeout, err := time.ParseDuration(s.VersionedServiceSpec.ShutdownTimeout)
 		if err != nil {
@@ -271,7 +287,7 @@ func (s *ServiceInstance) StopWithSignal(signal syscall.Signal) error {
 			return err
 		}
 
-		log.Printf("Sent SIGTERM to %s, waiting for %s to stop gracefully\n", s.Colorize(s.Label), s.VersionedServiceSpec.ShutdownTimeout)
+		log.Printf("Sent %s to %s, waiting for %s to stop gracefully\n", signalName(signal), s.Colorize(s.Label), s.VersionedServiceSpec.ShutdownTimeout)
 
 		waitFor := time.After(shutdownTimeout)
 		for {
@@ -297,7 +313,7 @@ func (s *ServiceInstance) StopWithSignal(signal syscall.Signal) error {
 				}
 
 				if s.EnforceForcefulShutdown {
-					return fmt.Errorf("%s did not handle SIGTERM within it's shutdown timeout. Consider raising it's `shutdown_timeout` attribute or set `shutdown_signal` to SIGKILL if graceful shutdown is not needed", s.Label)
+					return fmt.Errorf("%s did not handle %s within it's shutdown timeout. Consider raising it's `shutdown_timeout` attribute or set `shutdown_signal` to SIGKILL if graceful shutdown is not needed", s.Label, signalName(signal))
 				}
 
 				return nil

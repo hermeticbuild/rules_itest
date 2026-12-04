@@ -20,6 +20,7 @@ func main() {
 	busyWaitTime := flag.Duration("busy-time", 0, "How long to busy-wait before binding the port")
 	dieAfter := flag.Duration("die-after", 0, "How long to wait before self-destructing")
 	ignoreSIGTERM := flag.Bool("ignore-sigterm", false, "Ignore SIGTERM to force a shutdown timeout")
+	ignoreSIGINT := flag.Bool("ignore-sigint", false, "Ignore SIGINT to force a shutdown timeout")
 	fileToOpen := flag.String("file-to-open", "", "A file to open to check runfiles")
 	soReuseport := flag.Bool(
 		"so-reuseport",
@@ -32,6 +33,9 @@ func main() {
 
 	if *ignoreSIGTERM {
 		signal.Ignore(syscall.SIGTERM)
+	}
+	if *ignoreSIGINT {
+		signal.Ignore(syscall.SIGINT)
 	}
 	if *dieAfter != 0 {
 		go func() {
