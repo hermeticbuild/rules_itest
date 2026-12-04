@@ -91,3 +91,66 @@ must_fail_test(
     }),
     test = "timeout_shutdown_test",
 )
+
+# Ignores SIGTERM, so it stops within its shutdown timeout only if it is sent SIGINT.
+itest_service(
+    name = "service_sigint",
+    args = [
+        "-port",
+        "$${PORT}",
+        "-ignore-sigterm",
+    ],
+    autoassign_port = True,
+    enforce_graceful_shutdown = ":enforce_graceful_shutdown",
+    exe = "//go_service",
+    http_health_check_address = "http://127.0.0.1:$${PORT}",
+    shutdown_signal = "SIGINT",
+    shutdown_timeout = "2s",
+    tags = ["manual"],
+)
+
+service_test(
+    name = "sigint_shutdown_test",
+    services = [
+        ":service_sigint",
+    ],
+    test = "@rules_itest//:exit0_test",
+)
+
+# Ignores SIGINT. The timeout error names SIGINT, which shows that the runner
+# sent SIGINT rather than falling back to SIGKILL, which never times out.
+itest_service(
+    name = "service_sigint_ignored",
+    args = [
+        "-port",
+        "$${PORT}",
+        "-ignore-sigint",
+    ],
+    autoassign_port = True,
+    enforce_graceful_shutdown = ":enforce_graceful_shutdown",
+    exe = "//go_service",
+    http_health_check_address = "http://127.0.0.1:$${PORT}",
+    shutdown_signal = "SIGINT",
+    shutdown_timeout = "100ms",
+    tags = ["manual"],
+)
+
+service_test(
+    name = "sigint_timeout_shutdown_test",
+    services = [
+        ":service_sigint_ignored",
+    ],
+    tags = ["manual"],
+    test = "@rules_itest//:exit0_test",
+)
+
+must_fail_test(
+    name = "sigint_shutdown_test_failure",
+    expected = "did not handle SIGINT within",
+    # The Windows runner kills the process without delivering SIGINT.
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+    test = "sigint_timeout_shutdown_test",
+)

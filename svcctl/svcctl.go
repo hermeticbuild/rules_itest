@@ -122,12 +122,14 @@ func handleKill(ctx context.Context, r *runner.Runner, _ chan error, w http.Resp
 		return
 	}
 
-	// Currently only SIGTERM and SIGKILL are supported.
+	// Currently only SIGTERM, SIGINT and SIGKILL are supported.
 	switch signal {
 	case "":
 		err = s.Stop()
 	case "SIGTERM":
 		err = s.StopWithSignal(syscall.SIGTERM)
+	case "SIGINT":
+		err = s.StopWithSignal(syscall.SIGINT)
 	case "SIGKILL":
 		err = s.StopWithSignal(syscall.SIGKILL)
 	default:
